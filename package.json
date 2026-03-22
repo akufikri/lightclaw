@@ -1,0 +1,43 @@
+{
+  "name": "lightclaw",
+  "version": "0.1.0",
+  "description": "Lightweight multi-agent AI system — fast, secure, local-first",
+  "type": "module",
+  "bin": {
+    "lclaw": "./dist/cli/index.js"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "dev:cli": "tsx src/cli/index.ts",
+    "dev:telegram": "tsx src/integrations/telegram.ts",
+    "dev:whatsapp": "tsx src/integrations/whatsapp.ts",
+    "build": "tsc --noEmit && tsc",
+    "start": "node dist/index.js",
+    "start:cli": "node dist/cli/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.0",
+    "commander": "^12.1.0",
+    "dotenv": "^16.4.0",
+    "grammy": "^1.31.0",
+    "hono": "^4.6.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "eslint": "^9.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  },
+  "optionalDependencies": {
+    "@hapi/boom": "^10.0.0",
+    "@whiskeysockets/baileys": "^6.7.0"
+  }
+}
