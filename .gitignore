@@ -41,6 +41,6 @@ Thumbs.db
 data/memory.json
 data/logs.json
 
-.claude
-.agents
-.docs
+.claude/*
+.agents/*
+.docs/*
