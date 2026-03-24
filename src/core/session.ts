@@ -1,20 +1,45 @@
 import { randomUUID } from 'node:crypto';
 import type { Session, ConversationTurn } from '../types/index.js';
+import { upsertChatSession, loadChatSession } from './db.js';
 
-// In-process session store (cleared on restart — intentional for MVP)
+// In-process session cache
 const sessions = new Map<string, Session>();
 
-const MAX_HISTORY_TURNS = 10;
+const MAX_HISTORY_TURNS = 20;
 
 export function createSession(): string {
   const id = randomUUID();
   const now = new Date().toISOString();
-  sessions.set(id, { id, turns: [], createdAt: now, lastActiveAt: now });
+  const session: Session = { id, turns: [], createdAt: now, lastActiveAt: now };
+  sessions.set(id, session);
+  upsertChatSession(id, []);
   return id;
 }
 
+export function resumeSession(sessionId: string): Session | null {
+  // Check in-process cache first
+  const cached = sessions.get(sessionId);
+  if (cached) return cached;
+
+  // Load from DB
+  const row = loadChatSession(sessionId);
+  if (!row) return null;
+
+  let turns: ConversationTurn[] = [];
+  try { turns = JSON.parse(row.turns) as ConversationTurn[]; } catch { /* ignore */ }
+
+  const session: Session = {
+    id: row.id,
+    turns,
+    createdAt: row.createdAt,
+    lastActiveAt: row.lastActiveAt,
+  };
+  sessions.set(sessionId, session);
+  return session;
+}
+
 export function getSession(sessionId: string): Session | undefined {
-  return sessions.get(sessionId);
+  return sessions.get(sessionId) ?? resumeSession(sessionId) ?? undefined;
 }
 
 export function appendToSession(
@@ -26,10 +51,12 @@ export function appendToSession(
   if (!session) return;
 
   const turn: ConversationTurn = { role, content, timestamp: new Date().toISOString() };
-
-  // Keep only the last N turns to avoid bloating the context
   const turns = [...session.turns, turn].slice(-MAX_HISTORY_TURNS);
-  sessions.set(sessionId, { ...session, turns, lastActiveAt: new Date().toISOString() });
+  const updated: Session = { ...session, turns, lastActiveAt: new Date().toISOString() };
+  sessions.set(sessionId, updated);
+
+  // Persist every turn to DB
+  upsertChatSession(sessionId, turns);
 }
 
 export function formatHistoryForPrompt(sessionId: string): string {

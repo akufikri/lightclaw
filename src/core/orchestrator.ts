@@ -16,6 +16,7 @@ import { formatHistoryForPrompt, appendToSession } from './session.js';
 export async function runTask(
   request: TaskRequest,
   onEvent?: EventHandler,
+  signal?: AbortSignal,
 ): Promise<TaskResponse> {
   const correlationId = randomUUID();
   const taskId = randomUUID();
@@ -29,7 +30,7 @@ export async function runTask(
     logger.info('Phase 1: Planning', { taskId });
 
     const history = request.sessionId ? formatHistoryForPrompt(request.sessionId) : undefined;
-    const plan = await planTask(request.task, taskId, correlationId, history);
+    const plan = await planTask(request.task, taskId, correlationId, history, signal);
     setShortTerm(`plan:${taskId}`, plan);
 
     onEvent?.({ type: 'phase_done', phase: 'planning', meta: { stepCount: plan.steps.length } });
@@ -38,16 +39,44 @@ export async function runTask(
     onEvent?.({ type: 'phase_start', phase: 'executing' });
     logger.info('Phase 2: Executing', { taskId });
 
-    const executionResult = await executePlan(plan, correlationId, onEvent);
+    const executionResult = await executePlan(plan, correlationId, onEvent, signal);
     setShortTerm(`execution:${taskId}`, executionResult);
 
     onEvent?.({ type: 'phase_done', phase: 'executing' });
 
-    // ── Phase 3: Validate ──────────────────────────────────────────────────────
+    // ── Shortcut: pure conversational plan → skip validator ────────────────────
+    // If every step has output.response (no tool calls), the executor already
+    // generated the final answer with persona context. Running the validator on
+    // top of this confuses small models into marking valid=false. Skip it.
+    const isAllConversational = executionResult.stepResults.every(
+      (r) => r.status === 'success' &&
+             r.output !== null &&
+             typeof (r.output as Record<string, unknown>)['response'] === 'string',
+    );
+
+    if (isAllConversational) {
+      // Collect the responses from all steps (usually just one)
+      const answer = executionResult.stepResults
+        .map((r) => ((r.output as Record<string, unknown>)['response'] as string).trim())
+        .filter(Boolean)
+        .join('\n\n');
+
+      if (request.sessionId) {
+        appendToSession(request.sessionId, 'user', request.task);
+        appendToSession(request.sessionId, 'assistant', answer);
+      }
+
+      logger.done('Task complete (conversational shortcut)', { taskId, status: 'success' });
+      onEvent?.({ type: 'phase_done', phase: 'validating', status: 'success' });
+
+      return { taskId, status: 'success', reason: answer, correlationId };
+    }
+
+    // ── Phase 3: Validate (tool-based or mixed plans) ─────────────────────────
     onEvent?.({ type: 'phase_start', phase: 'validating' });
     logger.info('Phase 3: Validating', { taskId });
 
-    const validationResult = await validateResult(plan, executionResult, correlationId);
+    const validationResult = await validateResult(plan, executionResult, correlationId, request.task, signal);
 
     onEvent?.({
       type: 'phase_done',
@@ -65,7 +94,6 @@ export async function runTask(
       validationResult,
     });
 
-    // Update session history if sessionId provided
     if (request.sessionId) {
       appendToSession(request.sessionId, 'user', request.task);
       appendToSession(request.sessionId, 'assistant', validationResult.reason);

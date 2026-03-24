@@ -2,7 +2,8 @@ import { createInterface } from 'node:readline';
 import { generate } from '../llm/llmClient.js';
 import { saveConfig, applyConfig, CONFIG_FILE } from '../core/config.js';
 import type { LightClawConfig } from '../core/config.js';
-import { setLang, t, type Lang } from '../core/i18n.js';
+import { setLang, getLang, t, type Lang } from '../core/i18n.js';
+import { saveSetupToHistory, getSetupHistory, type SetupRecord } from '../core/db.js';
 import { printBanner } from './terminal.js';
 
 // ─── ANSI ─────────────────────────────────────────────────────────────────────
@@ -50,10 +51,11 @@ const PROVIDERS: readonly ProviderMeta[] = [
   },
   {
     id: 'openai', label: 'OpenAI',
-    note: 'GPT-4o / GPT-4o-mini',
-    needsKey: true, keyEnv: 'OPENAI_API_KEY', keyHint: 'sk-...',
+    note: 'GPT-4o / GPT-4o-mini — or any OpenAI-compatible API',
+    needsKey: true, keyEnv: 'OPENAI_BASE_URL', keyHint: 'sk-...',
     defaultModel: 'gpt-4o-mini',
     modelOptions: 'gpt-4o-mini | gpt-4o | gpt-4-turbo',
+    baseUrlEnv: 'OPENAI_BASE_URL', defaultBaseUrl: 'https://api.openai.com/v1',
   },
   {
     id: 'claude', label: 'Claude',
@@ -162,12 +164,13 @@ async function pickOption(
   rl: ReturnType<typeof makeRL>,
   count: number,
   defaultIndex = 1,
+  min = 1,
 ): Promise<number> {
   while (true) {
     const raw = await ask(rl, `\n  ${b(t('enterNumber'))} ${dim(`[${defaultIndex}]`)}: `);
     const n = raw === '' ? defaultIndex : parseInt(raw, 10);
-    if (!isNaN(n) && n >= 1 && n <= count) return n;
-    console.log(`  ${r('✗')}  1–${count}`);
+    if (!isNaN(n) && n >= min && n <= count) return n;
+    console.log(`  ${r('✗')}  ${min}–${count}`);
   }
 }
 
@@ -189,6 +192,39 @@ async function testConnection(): Promise<boolean> {
   }
 }
 
+// ─── Restore from history ─────────────────────────────────────────────────────
+
+async function restoreFromHistory(rec: SetupRecord, lang: Lang): Promise<void> {
+  const config: LightClawConfig = {
+    llm: {
+      provider: rec.provider as LightClawConfig['llm']['provider'],
+      model: rec.model,
+      ...(rec.baseUrl ? { baseUrl: rec.baseUrl } : {}),
+      ...(rec.apiKey  ? { apiKey:  rec.apiKey  } : {}),
+    },
+    server: { port: rec.port },
+    language: lang,
+  };
+
+  applyConfig(config);
+  const ok = await testConnection();
+
+  if (!ok) {
+    console.log(`  ${dim(t('setupAgain'))}\n`);
+  }
+
+  saveConfig(config);
+  saveSetupToHistory({
+    provider: config.llm.provider,
+    model: config.llm.model,
+    ...(config.llm.baseUrl !== undefined ? { baseUrl: config.llm.baseUrl } : {}),
+    ...(config.llm.apiKey  !== undefined ? { apiKey:  config.llm.apiKey  } : {}),
+    port: config.server.port,
+    language: config.language,
+  });
+  printSaved(config);
+}
+
 // ─── Wizard ───────────────────────────────────────────────────────────────────
 
 export async function runSetupWizard(isReconfigure = false): Promise<void> {
@@ -200,15 +236,39 @@ export async function runSetupWizard(isReconfigure = false): Promise<void> {
   const rl = makeRL();
 
   try {
-    // ── Step 0: Language selection ───────────────────────────────────────────
-    console.log(b(t('step0Title')));
-    console.log(`  ${c('[1]')}  ${b('Indonesia')}`);
-    console.log(`  ${c('[2]')}  ${b('English')}`);
+    // ── Step 0: Language selection (first-time only) ─────────────────────────
+    let lang: Lang;
+    if (isReconfigure) {
+      lang = getLang(); // already applied by applyConfig() in CLI entry
+    } else {
+      console.log(b(t('step0Title')));
+      console.log(`  ${c('[1]')}  ${b('Indonesia')}`);
+      console.log(`  ${c('[2]')}  ${b('English')}`);
+      const langChoice = await pickOption(rl, 2, 1);
+      lang = langChoice === 1 ? 'id' : 'en';
+      setLang(lang);
+      console.log('');
+    }
 
-    const langChoice = await pickOption(rl, 2, 1);
-    const lang: Lang = langChoice === 1 ? 'id' : 'en';
-    setLang(lang);
-    console.log('');
+    // ── History: offer to restore a previous setup ───────────────────────────
+    const history = getSetupHistory(10);
+    if (history.length > 0) {
+      console.log(`${b(t('historyTitle'))} ${dim(`(${history.length})`)}:`);
+      history.forEach((rec, i) => {
+        const date = rec.createdAt.slice(0, 16).replace('T', ' ');
+        const url  = rec.baseUrl ? `  ${dim(rec.baseUrl)}` : '';
+        console.log(`  ${c(`[${i + 1}]`)}  ${b(rec.provider.padEnd(8))}  ${rec.model.padEnd(26)}${url}  ${dim(date)}`);
+      });
+      console.log(`  ${c('[0]')}  ${dim(t('historySkip'))}\n`);
+
+      const choice = await pickOption(rl, history.length, 0, 0);
+      if (choice > 0) {
+        const rec = history[choice - 1]!;
+        await restoreFromHistory(rec, lang);
+        return;
+      }
+      console.log('');
+    }
 
     // ── Step 1: Choose provider ──────────────────────────────────────────────
     console.log(b(t('step1Title')));
@@ -228,13 +288,25 @@ export async function runSetupWizard(isReconfigure = false): Promise<void> {
 
     if (meta.id === 'ollama') {
       baseUrl = await askWithDefault(rl, t('ollamaUrl'), meta.defaultBaseUrl!);
-      model   = await askWithDefault(rl, `${t('modelLabel')}  ${dim(meta.modelOptions)}`, meta.defaultModel);
+      model   = await askWithDefault(rl, `${t('modelLabel')}  ${dim(meta.modelOptions + ' | …')}`, meta.defaultModel);
       console.log(`\n  ${dim(t('tipOllamaPull', { model }))}`);
     } else {
       rl.close();
       apiKey = await askSecret(`${meta.label} API key`, meta.keyHint);
       const rl2 = makeRL();
-      model = await askWithDefault(rl2, `${t('modelLabel')}  ${dim(meta.modelOptions)}`, meta.defaultModel);
+
+      // Optional custom base URL (for OpenAI-compatible providers like SumoPod, Azure, etc.)
+      if (meta.baseUrlEnv) {
+        const urlHint = dim(`default: ${meta.defaultBaseUrl}  e.g. https://ai.sumopod.com/v1`);
+        const entered = await ask(rl2, `  ${t('customBaseUrl')}  ${urlHint}: `);
+        if (entered) baseUrl = entered.replace(/\/$/, ''); // strip trailing slash
+      }
+
+      model = await askWithDefault(
+        rl2,
+        `${t('modelLabel')}  ${dim(meta.modelOptions + ' | …')}`,
+        meta.defaultModel,
+      );
       rl2.close();
     }
 
@@ -269,6 +341,14 @@ export async function runSetupWizard(isReconfigure = false): Promise<void> {
     }
 
     saveConfig(config);
+    saveSetupToHistory({
+      provider: config.llm.provider,
+      model: config.llm.model,
+      ...(config.llm.baseUrl !== undefined ? { baseUrl: config.llm.baseUrl } : {}),
+      ...(config.llm.apiKey  !== undefined ? { apiKey:  config.llm.apiKey  } : {}),
+      port: config.server.port,
+      language: config.language,
+    });
     printSaved(config);
   } catch (err) {
     try { rl.close(); } catch { /* already closed */ }

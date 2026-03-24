@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LightClaw Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+        /* Grid Background for Workspace */
+        .bg-grid {
+            background-size: 32px 32px;
+            background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+        }
+
+        /* Agent State Animations */
+        @keyframes pulse-border {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        .state-thinking .card-line {
+            animation: pulse-border 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        @keyframes gentle-bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-2px); }
+        }
+
+        .state-executing .card-icon-wrapper {
+            animation: gentle-bounce 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-[#0a0a0a] text-zinc-300 h-screen w-screen overflow-hidden flex flex-col text-sm selection:bg-blue-500/30 selection:text-white">
+
+    <!-- Top Navbar -->
+    <header class="h-14 border-b border-zinc-800/60 bg-[#0a0a0a] flex items-center justify-between px-6 shrink-0 z-20">
+        <!-- Logo -->
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-300 shadow-sm">
+                <i data-lucide="layout-grid" class="w-4 h-4"></i>
+            </div>
+            <span class="text-base text-zinc-100 font-medium">LightClaw</span>
+        </div>
+
+        <!-- Center Stats -->
+        <div class="hidden md:flex items-center gap-8 text-sm text-zinc-500">
+            <div class="flex items-center gap-2">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                <span><span id="stat-active" class="text-zinc-200">0</span>/3 Active</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <i data-lucide="cpu" class="w-4 h-4"></i>
+                <span>CPU: <span id="stat-cpu" class="text-zinc-200">12%</span></span>
+            </div>
+            <div class="flex items-center gap-2">
+                <i data-lucide="hard-drive" class="w-4 h-4"></i>
+                <span>MEM: <span id="stat-mem" class="text-zinc-200">2.3GB</span></span>
+            </div>
+        </div>
+
+        <!-- Right Controls -->
+        <div class="flex items-center gap-6">
+            <!-- Custom Toggle -->
+            <div class="flex items-center gap-3 text-sm">
+                <span class="text-zinc-500">Safe</span>
+                <div class="w-8 h-4 bg-zinc-800 rounded-full relative cursor-pointer border border-zinc-700">
+                    <div class="w-3 h-3 bg-zinc-300 rounded-full absolute top-[1px] right-[1px]"></div>
+                </div>
+                <span class="text-zinc-100">Auto</span>
+            </div>
+            
+            <div class="w-px h-4 bg-zinc-800"></div>
+            
+            <button class="text-zinc-400 hover:text-zinc-200 transition-colors flex items-center">
+                <i data-lucide="user" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <div class="flex-1 flex overflow-hidden relative">
+        
+        <!-- Left Sidebar -->
+        <aside class="w-64 border-r border-zinc-800/60 bg-[#0a0a0a] flex flex-col shrink-0 z-10">
+            <div class="px-6 py-5">
+                <h2 class="text-xs text-zinc-500 uppercase tracking-widest font-medium">Roster</h2>
+            </div>
+            <div class="flex-1 overflow-y-auto px-3 space-y-1">
+                <!-- Planner -->
+                <div class="p-3 rounded-xl hover:bg-zinc-900 cursor-pointer flex justify-between items-start group transition-colors">
+                    <div class="flex gap-3">
+                        <i data-lucide="map" class="w-4 h-4 text-zinc-400 mt-0.5 group-hover:text-zinc-200 transition-colors"></i>
+                        <div>
+                            <div class="text-sm text-zinc-200 font-medium">Planner</div>
+                            <div id="sb-txt-planner" class="text-xs text-zinc-500 mt-1">Awaiting input...</div>
+                        </div>
+                    </div>
+                    <div id="sb-dot-planner" class="w-1.5 h-1.5 rounded-full bg-zinc-700 mt-1.5 transition-colors"></div>
+                </div>
+                <!-- Executor -->
+                <div class="p-3 rounded-xl hover:bg-zinc-900 cursor-pointer flex justify-between items-start group transition-colors">
+                    <div class="flex gap-3">
+                        <i data-lucide="code-xml" class="w-4 h-4 text-zinc-400 mt-0.5 group-hover:text-zinc-200 transition-colors"></i>
+                        <div>
+                            <div class="text-sm text-zinc-200 font-medium">Executor</div>
+                            <div id="sb-txt-executor" class="text-xs text-zinc-500 mt-1">Standby</div>
+                        </div>
+                    </div>
+                    <div id="sb-dot-executor" class="w-1.5 h-1.5 rounded-full bg-zinc-700 mt-1.5 transition-colors"></div>
+                </div>
+                <!-- Validator -->
+                <div class="p-3 rounded-xl hover:bg-zinc-900 cursor-pointer flex justify-between items-start group transition-colors">
+                    <div class="flex gap-3">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-zinc-400 mt-0.5 group-hover:text-zinc-200 transition-colors"></i>
+                        <div>
+                            <div class="text-sm text-zinc-200 font-medium">Validator</div>
+                            <div id="sb-txt-validator" class="text-xs text-zinc-500 mt-1">Offline</div>
+                        </div>
+                    </div>
+                    <div id="sb-dot-validator" class="w-1.5 h-1.5 rounded-full bg-zinc-700 mt-1.5 transition-colors"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center: Digital Room -->
+        <main class="flex-1 relative overflow-hidden flex flex-col bg-[#0a0a0a]">
+            
+            <!-- Room Header Overlay -->
+            <div class="absolute top-0 left-0 w-full p-6 z-10 pointer-events-none">
+                <h1 class="text-lg text-zinc-100 tracking-tight font-normal">Digital Workspace</h1>
+                <p class="text-sm text-zinc-500 mt-1">Live agent pipeline</p>
+            </div>
+
+            <!-- Pannable Area -->
+            <div id="workspace-bg" class="absolute inset-0 bg-grid cursor-grab overflow-hidden">
+                <div id="workspace-canvas" class="w-full h-full flex items-center justify-center transition-transform duration-75 ease-out">
+                    <div class="flex items-center gap-8">
+                        
+                        <!-- Agent Card: Planner -->
+                        <div id="card-planner" class="agent-card w-56 h-36 bg-[#0e0e10] border border-zinc-800/80 rounded-2xl flex flex-col items-center justify-center gap-4 relative shadow-sm state-idle">
+                            <div id="card-line-planner" class="card-line absolute top-0 left-[10%] right-[10%] h-[1px] bg-gradient-to-r from-transparent via-zinc-500/0 to-transparent transition-colors duration-500"></div>
+                            
+                            <div class="card-icon-wrapper w-14 h-14 rounded-full border border-zinc-800 bg-[#141417] flex items-center justify-center relative">
+                                <i data-lucide="map" class="w-5 h-5 text-zinc-400"></i>
+                                <div id="card-dot-planner" class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-zinc-700 border-2 border-[#141417] transition-colors duration-300"></div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-base text-zinc-200">Planner</div>
+                                <div id="card-txt-planner" class="text-sm text-zinc-500 mt-1">Idle</div>
+                            </div>
+                        </div>
+
+                        <!-- Flow Arrow -->
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-zinc-700 shrink-0"></i>
+
+                        <!-- Agent Card: Executor -->
+                        <div id="card-executor" class="agent-card w-56 h-36 bg-[#0e0e10] border border-zinc-800/80 rounded-2xl flex flex-col items-center justify-center gap-4 relative shadow-sm state-idle">
+                            <div id="card-line-executor" class="card-line absolute top-0 left-[10%] right-[10%] h-[1px] bg-gradient-to-r from-transparent via-zinc-500/0 to-transparent transition-colors duration-500"></div>
+                            
+                            <div class="card-icon-wrapper w-14 h-14 rounded-full border border-zinc-800 bg-[#141417] flex items-center justify-center relative">
+                                <i data-lucide="code-xml" class="w-5 h-5 text-zinc-400"></i>
+                                <div id="card-dot-executor" class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-zinc-700 border-2 border-[#141417] transition-colors duration-300"></div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-base text-zinc-200">Executor</div>
+                                <div id="card-txt-executor" class="text-sm text-zinc-500 mt-1">Idle</div>
+                            </div>
+                        </div>
+
+                        <!-- Flow Arrow -->
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-zinc-700 shrink-0"></i>
+
+                        <!-- Agent Card: Validator -->
+                        <div id="card-validator" class="agent-card w-56 h-36 bg-[#0e0e10] border border-zinc-800/80 rounded-2xl flex flex-col items-center justify-center gap-4 relative shadow-sm state-idle">
+                            <div id="card-line-validator" class="card-line absolute top-0 left-[10%] right-[10%] h-[1px] bg-gradient-to-r from-transparent via-zinc-500/0 to-transparent transition-colors duration-500"></div>
+                            
+                            <div class="card-icon-wrapper w-14 h-14 rounded-full border border-zinc-800 bg-[#141417] flex items-center justify-center relative">
+                                <i data-lucide="shield-check" class="w-5 h-5 text-zinc-400"></i>
+                                <div id="card-dot-validator" class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-zinc-700 border-2 border-[#141417] transition-colors duration-300"></div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-base text-zinc-200">Validator</div>
+                                <div id="card-txt-validator" class="text-sm text-zinc-500 mt-1">Idle</div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Right Panel: Activity Log -->
+        <aside class="w-80 border-l border-zinc-800/60 bg-[#0a0a0a] flex flex-col shrink-0 z-10">
+            <div class="px-6 py-5 flex items-center justify-between border-b border-zinc-800/30">
+                <h2 class="text-sm text-zinc-100 font-medium">Activity Log</h2>
+                <div class="flex items-center gap-2">
+                    <div class="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+                    <span class="text-xs text-zinc-400 uppercase tracking-widest font-medium">Live</span>
+                </div>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto px-6 py-5">
+                <ul id="activity-log" class="space-y-6">
+                    <!-- Initial Log -->
+                    <li class="flex gap-4 items-start">
+                        <i data-lucide="info" class="w-4 h-4 text-zinc-500 mt-0.5 shrink-0"></i>
+                        <div>
+                            <p class="text-sm text-zinc-300 leading-relaxed">System initialized. Agents standby.</p>
+                            <span class="text-xs text-zinc-600 mt-1 block">Just now</span>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Bottom Panel: Task Control -->
+    <footer class="h-16 border-t border-zinc-800/60 bg-[#0a0a0a] px-6 flex items-center gap-4 shrink-0 z-20">
+        <!-- Model Dropdown -->
+        <div class="relative w-40">
+            <select class="w-full appearance-none bg-[#121214] border border-zinc-800/80 text-zinc-300 text-sm rounded-xl pl-4 pr-10 py-2.5 focus:outline-none focus:border-zinc-700 cursor-pointer transition-colors">
+                <option>GPT-4o</option>
+                <option>Claude 3.5</option>
+                <option>Local LLM</option>
+            </select>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        </div>
+
+        <!-- Input Field -->
+        <div class="flex-1 relative">
+            <i data-lucide="wand-2" class="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="task-input" placeholder="Give LightClaw a complex task..." 
+                class="w-full bg-[#121214] border border-zinc-800/80 text-zinc-200 text-sm rounded-xl pl-11 pr-4 py-2.5 focus:outline-none focus:border-zinc-700 transition-colors placeholder:text-zinc-600">
+        </div>
+
+        <!-- Actions -->
+        <div class="flex items-center gap-3">
+            <button id="btn-stop" class="hidden px-5 py-2.5 rounded-xl border border-zinc-800 bg-zinc-900/50 text-zinc-300 text-sm font-medium hover:bg-zinc-800 transition-colors items-center gap-2">
+                <i data-lucide="square" class="w-4 h-4"></i> Stop
+            </button>
+            <button id="btn-run" class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors flex items-center gap-2">
+                <i data-lucide="play" class="w-4 h-4"></i> Run
+            </button>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script>
+        // Initialize Lucide Icons globally
+        function initIcons(root = document.body) {
+            lucide.createIcons({
+                root: root,
+                attrs: {
+                    'stroke-width': 1.5
+                }
+            });
+        }
+        
+        $(document).ready(function() {
+            initIcons();
+
+            // --- Workspace Panning Logic ---
+            let panX = 0, panY = 0;
+            let isPanning = false;
+            let startX, startY;
+
+            const $workspace = $('#workspace-bg');
+            const $canvas = $('#workspace-canvas');
+
+            $workspace.on('mousedown', function(e) {
+                // Prevent panning if clicking on interactive elements
+                if ($(e.target).closest('.agent-card, button, input, select').length) return;
+                
+                isPanning = true;
+                startX = e.clientX - panX;
+                startY = e.clientY - panY;
+                $workspace.css('cursor', 'grabbing');
+            });
+
+            $(window).on('mousemove', function(e) {
+                if (!isPanning) return;
+                e.preventDefault();
+                panX = e.clientX - startX;
+                panY = e.clientY - startY;
+                
+                // Translate the inner canvas
+                $canvas.css('transform', `translate(${panX}px, ${panY}px)`);
+                // Move the background grid to match
+                $workspace.css('background-position', `${panX}px ${panY}px`);
+            });
+
+            $(window).on('mouseup mouseleave', function() {
+                if(isPanning) {
+                    isPanning = false;
+                    $workspace.css('cursor', 'grab');
+                }
+            });
+            // -------------------------------
+
+            // --- Simulation Logic ---
+            let activeAgents = 0;
+            let isRunning = false;
+            let simulationSequence = null;
+
+            function getCurrentTime() {
+                const now = new Date();
+                return now.toLocaleTimeString('en-US', { hour12: false, hour: "numeric", minute: "numeric", second: "numeric" });
+            }
+
+            function addLog(message, type = 'info') {
+                let icon = 'info';
+                let iconColor = 'text-zinc-500';
+                
+                if (type === 'success') {
+                    icon = 'check-circle';
+                    iconColor = 'text-emerald-500';
+                } else if (type === 'thinking') {
+                    icon = 'cpu';
+                    iconColor = 'text-blue-500';
+                } else if (type === 'executing') {
+                    icon = 'zap';
+                    iconColor = 'text-amber-500';
+                }
+
+                const logItem = `
+                    <li class="flex gap-4 items-start opacity-0 translate-y-2 transition-all duration-300">
+                        <i data-lucide="${icon}" class="w-4 h-4 ${iconColor} mt-0.5 shrink-0"></i>
+                        <div>
+                            <p class="text-sm text-zinc-300 leading-relaxed">${message}</p>
+                            <span class="text-xs text-zinc-600 mt-1 block">${getCurrentTime()}</span>
+                        </div>
+                    </li>
+                `;
+                
+                const $log = $(logItem);
+                $('#activity-log').prepend($log);
+                initIcons($log[0]);
+                
+                setTimeout(() => {
+                    $log.removeClass('opacity-0 translate-y-2');
+                }, 50);
+
+                if ($('#activity-log li').length > 20) {
+                    $('#activity-log li:last').remove();
+                }
+            }
+
+            function setAgentState(agent, state, message) {
+                // Update text
+                $(`#sb-txt-${agent}`).text(message);
+                $(`#card-txt-${agent}`).text(message);
+
+                // Setup state colors
+                let dotColorClass = 'bg-zinc-700';
+                let lineGradientClass = 'via-zinc-500/0'; // transparent
+
+                if (state === 'thinking') {
+                    dotColorClass = 'bg-blue-500';
+                    lineGradientClass = 'via-blue-500/30';
+                } else if (state === 'executing') {
+                    dotColorClass = 'bg-emerald-500';
+                    lineGradientClass = 'via-emerald-500/30';
+                } else if (state === 'error') {
+                    dotColorClass = 'bg-red-500';
+                    lineGradientClass = 'via-red-500/30';
+                }
+
+                // Apply to dots
+                const $sbDot = $(`#sb-dot-${agent}`);
+                const $cardDot = $(`#card-dot-${agent}`);
+                
+                $sbDot.removeClass('bg-zinc-700 bg-blue-500 bg-emerald-500 bg-amber-500 bg-red-500').addClass(dotColorClass);
+                $cardDot.removeClass('bg-zinc-700 bg-blue-500 bg-emerald-500 bg-amber-500 bg-red-500').addClass(dotColorClass);
+
+                // Apply to card line & wrapper class
+                const $cardLine = $(`#card-line-${agent}`);
+                const $cardWrapper = $(`#card-${agent}`);
+                
+                $cardLine.removeClass('via-zinc-500/0 via-blue-500/30 via-emerald-500/30 via-red-500/30')
+                         .addClass(lineGradientClass);
+                
+                $cardWrapper.removeClass('state-idle state-thinking state-executing state-error').addClass(`state-${state}`);
+
+                // Update Header Stats
+                activeAgents = $('.state-thinking, .state-executing').length;
+                $('#stat-active').text(activeAgents);
+                $('#stat-cpu').text(activeAgents === 0 ? '12%' : (12 + (activeAgents * 25)) + '%');
+            }
+
+            function resetAll() {
+                setAgentState('planner', 'idle', 'Awaiting input...');
+                setAgentState('executor', 'idle', 'Standby');
+                setAgentState('validator', 'idle', 'Offline');
+                isRunning = false;
+                $('#btn-run').css('display', 'flex');
+                $('#btn-stop').hide();
+                $('#task-input').prop('disabled', false).val('');
+                clearTimeout(simulationSequence);
+            }
+
+            function runSimulation() {
+                isRunning = true;
+                $('#btn-run').hide();
+                $('#btn-stop').css('display', 'flex');
+                $('#task-input').prop('disabled', true);
+                
+                const taskName = $('#task-input').val() || "Analyze user data pattern";
+                addLog(`Received task: "${taskName}"`, 'info');
+
+                let delay = 1000;
+
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('planner', 'thinking', 'Breaking down task...');
+                    addLog('Planner analyzing requirements.', 'thinking');
+                }, delay);
+
+                delay += 2500;
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('planner', 'executing', 'Writing plan...');
+                    addLog('Planner finalizing execution graph.', 'executing');
+                }, delay);
+
+                delay += 2000;
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('planner', 'idle', 'Plan delivered');
+                    setAgentState('executor', 'thinking', 'Parsing plan...');
+                    addLog('Executor received plan. Booting tools.', 'thinking');
+                }, delay);
+
+                delay += 2000;
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('executor', 'executing', 'Calling APIs (2/5)...');
+                    addLog('Executor retrieving data.', 'executing');
+                }, delay);
+
+                delay += 2500;
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('executor', 'executing', 'Formatting output...');
+                    addLog('Executor processing raw responses.', 'executing');
+                }, delay);
+
+                delay += 2000;
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('executor', 'idle', 'Complete');
+                    setAgentState('validator', 'thinking', 'Reviewing...');
+                    addLog('Validator checking output constraints.', 'thinking');
+                }, delay);
+
+                delay += 2000;
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('validator', 'executing', 'Running tests...');
+                    addLog('Validator confirming data logic.', 'executing');
+                }, delay);
+
+                delay += 2500;
+                simulationSequence = setTimeout(() => {
+                    if(!isRunning) return;
+                    setAgentState('validator', 'idle', 'Validation passed');
+                    addLog('Task completed successfully.', 'success');
+                    
+                    setTimeout(resetAll, 3000);
+                }, delay);
+            }
+
+            $('#btn-run').click(function() {
+                if(!isRunning) runSimulation();
+            });
+
+            $('#task-input').keypress(function(e) {
+                if(e.which == 13 && !isRunning) {
+                    runSimulation();
+                }
+            });
+
+            $('#btn-stop').click(function() {
+                addLog('Task aborted by user.', 'info');
+                resetAll();
+            });
+            
+            // Subtle memory fluctuation
+            setInterval(() => {
+                const baseMem = 2.3;
+                const variance = (Math.random() * 0.1 - 0.05).toFixed(2);
+                $('#stat-mem').text((baseMem + parseFloat(variance) + (activeAgents * 0.2)).toFixed(1) + 'GB');
+            }, 3000);
+        });
+    </script>
+</body>
+</html>

@@ -50,7 +50,7 @@ export class ClaudeProvider implements LLMProvider {
     this.maxTokens = parseInt(process.env['CLAUDE_MAX_TOKENS'] ?? String(DEFAULT_MAX_TOKENS), 10);
   }
 
-  async generate(messages: readonly LLMMessage[]): Promise<LLMResponse> {
+  async generate(messages: readonly LLMMessage[], signal?: AbortSignal): Promise<LLMResponse> {
     // Anthropic separates system prompt from conversation messages
     const systemMessages = messages.filter((m) => m.role === 'system');
     const conversationMessages = messages.filter((m) => m.role !== 'system');
@@ -76,6 +76,7 @@ export class ClaudeProvider implements LLMProvider {
         'anthropic-version': ANTHROPIC_VERSION,
       },
       body: JSON.stringify(body),
+      ...(signal !== undefined ? { signal } : {}),
     });
 
     if (!response.ok) {

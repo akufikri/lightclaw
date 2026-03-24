@@ -1,7 +1,9 @@
 import type { Plan, ExecutionResult, StepResult, ToolInput, ToolName, EventHandler } from '../types/index.js';
 import { TOOL_NAMES } from '../types/index.js';
 import { safeExec } from '../tools/safeExec.js';
+import { generate } from '../llm/llmClient.js';
 import { createLogger } from '../core/logger.js';
+import { loadPersona, buildPersonaPrompt } from '../core/persona.js';
 
 // ─── Type guard ───────────────────────────────────────────────────────────────
 
@@ -17,6 +19,7 @@ export async function executePlan(
   plan: Plan,
   correlationId: string,
   onEvent?: EventHandler,
+  signal?: AbortSignal,
 ): Promise<ExecutionResult> {
   const logger = createLogger('executor_agent', correlationId);
   logger.info('Executing plan', { taskId: plan.taskId, stepCount: plan.steps.length });
@@ -63,12 +66,34 @@ export async function executePlan(
         ...(toolOutput.error !== undefined ? { error: toolOutput.error } : {}),
       };
     } else {
-      // Pure reasoning / no-tool step — mark complete
-      result = {
-        stepId: step.id,
-        status: 'success',
-        output: { message: `Completed: ${step.action}` },
-      };
+      // Pure conversational / reasoning step — call LLM with full persona context
+      // so the AI knows its name, tone, and instructions when answering.
+      try {
+        const persona = loadPersona();
+        const personaCtx = buildPersonaPrompt(persona);
+        const systemContent = [
+          personaCtx || null,
+          'You are an AI assistant executing a task step. Write the actual response for the user — direct and helpful. No meta-commentary, no JSON, no markdown wrappers.',
+        ].filter(Boolean).join('\n\n');
+
+        const llmResponse = await generate([
+          { role: 'system', content: systemContent },
+          { role: 'user',   content: `Goal: ${plan.goal}\nStep: ${step.action}` },
+        ], signal);
+
+        result = {
+          stepId: step.id,
+          status: 'success',
+          output: { response: llmResponse.content },
+        };
+      } catch (e) {
+        result = {
+          stepId: step.id,
+          status: 'failed',
+          output: null,
+          error: e instanceof Error ? e.message : 'LLM generation failed',
+        };
+      }
     }
 
     stepResults.push(result);

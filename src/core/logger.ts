@@ -9,8 +9,11 @@ function ensureDataDir(): void {
 }
 
 function writeEntry(entry: LogEntry): void {
-  // Always write to stdout as structured JSON
-  process.stdout.write(JSON.stringify(entry) + '\n');
+  // In CLI / interactive mode (LCLAW_SILENT=1) suppress stdout — write to file only.
+  // The API server (no flag) keeps full JSON stdout for log aggregation.
+  if (!process.env['LCLAW_SILENT']) {
+    process.stdout.write(JSON.stringify(entry) + '\n');
+  }
 
   // Best-effort write to file — never throw
   try {

@@ -62,7 +62,7 @@ export interface TaskResponse {
 
 // ─── Tools ─────────────────────────────────────────────────────────────────────
 
-export const TOOL_NAMES = ['fetch', 'readFile', 'calculate'] as const;
+export const TOOL_NAMES = ['fetch', 'readFile', 'calculate', 'openBrowser', 'browserNavigate', 'browserGetContent', 'browserGetCurrentUrl', 'browserClick', 'browserType', 'browserScroll', 'browserPressKey', 'browserWaitFor', 'browserCollectProducts'] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 export interface ToolInput {
@@ -142,6 +142,41 @@ export interface TaskEvent {
 }
 
 export type EventHandler = (event: TaskEvent) => void;
+
+// ─── Skills ────────────────────────────────────────────────────────────────────
+
+export type SkillType = 'builtin' | 'custom';
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  type: SkillType;
+  enabled: boolean;
+  content?: string;   // injected into planner system prompt when active
+  filePath?: string;  // source file (for custom skills)
+  createdAt: string;
+}
+
+// ─── Scheduled Agent ───────────────────────────────────────────────────────────
+
+export type AgentOutput = 'file' | 'webhook' | 'stdout';
+
+export interface ScheduledAgent {
+  id: string;
+  name: string;
+  description: string;
+  schedule: string;           // cron expression e.g. "0 8 * * *"
+  task: string;               // task template, supports {date} {time} {day}
+  output: AgentOutput;
+  outputPath?: string;        // dir for file output
+  webhookUrl?: string;        // URL for webhook output
+  enabled: boolean;
+  createdAt: string;
+  lastRunAt?: string;
+  lastStatus?: 'success' | 'failed';
+  lastResult?: string;
+}
 
 // ─── Memory ────────────────────────────────────────────────────────────────────
 

@@ -56,7 +56,7 @@ export class GeminiProvider implements LLMProvider {
     this.model = model ?? process.env['GEMINI_MODEL'] ?? DEFAULT_MODEL;
   }
 
-  async generate(messages: readonly LLMMessage[]): Promise<LLMResponse> {
+  async generate(messages: readonly LLMMessage[], signal?: AbortSignal): Promise<LLMResponse> {
     // Separate system prompt from conversation
     const systemMessages = messages.filter((m) => m.role === 'system');
     const conversationMessages = messages.filter((m) => m.role !== 'system');
@@ -80,6 +80,7 @@ export class GeminiProvider implements LLMProvider {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      ...(signal !== undefined ? { signal } : {}),
     });
 
     if (!response.ok) {

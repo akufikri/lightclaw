@@ -34,7 +34,7 @@ export class OpenAIProvider implements LLMProvider {
     this.apiKey = key;
   }
 
-  async generate(messages: readonly LLMMessage[]): Promise<LLMResponse> {
+  async generate(messages: readonly LLMMessage[], signal?: AbortSignal): Promise<LLMResponse> {
     const response = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -42,6 +42,7 @@ export class OpenAIProvider implements LLMProvider {
         Authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify({ model: this.model, messages }),
+      ...(signal !== undefined ? { signal } : {}),
     });
 
     if (!response.ok) {

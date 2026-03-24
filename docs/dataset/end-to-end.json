@@ -1,0 +1,77 @@
+[
+  {
+    "id": 1,
+    "question": "Apa itu End-to-End Encryption?",
+    "answer": "End-to-End Encryption (E2EE) adalah metode enkripsi di mana hanya pengirim dan penerima yang dapat membaca isi pesan tanpa pihak ketiga."
+  },
+  {
+    "id": 2,
+    "question": "Bagaimana cara kerja E2EE?",
+    "answer": "Pesan dienkripsi di perangkat pengirim, dikirim dalam bentuk terenkripsi, lalu didekripsi hanya di perangkat penerima."
+  },
+  {
+    "id": 3,
+    "question": "Siapa yang bisa membaca pesan dalam E2EE?",
+    "answer": "Hanya pengirim dan penerima yang memiliki kunci enkripsi, sehingga hanya mereka yang bisa membaca pesan."
+  },
+  {
+    "id": 4,
+    "question": "Apakah server bisa membaca pesan E2EE?",
+    "answer": "Tidak, server hanya meneruskan data terenkripsi tanpa bisa membaca isi pesan."
+  },
+  {
+    "id": 5,
+    "question": "Apa keuntungan utama E2EE?",
+    "answer": "Keamanan tinggi, privasi terjaga, dan perlindungan dari penyadapan atau kebocoran data."
+  },
+  {
+    "id": 6,
+    "question": "Apa kelemahan E2EE?",
+    "answer": "Menyulitkan penegakan hukum dan bisa disalahgunakan untuk aktivitas ilegal."
+  },
+  {
+    "id": 7,
+    "question": "Apa perbedaan E2EE dengan enkripsi biasa?",
+    "answer": "Pada enkripsi biasa, server bisa memiliki akses ke data, sedangkan pada E2EE hanya pengguna yang memiliki akses."
+  },
+  {
+    "id": 8,
+    "question": "Contoh aplikasi yang menggunakan E2EE?",
+    "answer": "WhatsApp, Signal, dan iMessage."
+  },
+  {
+    "id": 9,
+    "question": "Apa itu kunci enkripsi dalam E2EE?",
+    "answer": "Kunci enkripsi adalah kode khusus yang digunakan untuk mengamankan dan membuka pesan."
+  },
+  {
+    "id": 10,
+    "question": "Mengapa E2EE penting?",
+    "answer": "E2EE penting untuk menjaga privasi komunikasi dan melindungi data dari pihak yang tidak berwenang."
+  },
+  {
+    "id": 11,
+    "question": "Apakah E2EE aman dari hacker?",
+    "answer": "E2EE sangat aman, tetapi tetap bergantung pada keamanan perangkat pengguna."
+  },
+  {
+    "id": 12,
+    "question": "Apa itu public key dalam E2EE?",
+    "answer": "Public key adalah kunci yang bisa dibagikan untuk mengenkripsi pesan agar hanya pemilik private key yang bisa membukanya."
+  },
+  {
+    "id": 13,
+    "question": "Apa itu private key dalam E2EE?",
+    "answer": "Private key adalah kunci rahasia yang digunakan untuk mendekripsi pesan."
+  },
+  {
+    "id": 14,
+    "question": "Apakah E2EE melindungi metadata?",
+    "answer": "Tidak sepenuhnya, metadata seperti waktu dan pengirim masih bisa terlihat."
+  },
+  {
+    "id": 15,
+    "question": "Apa risiko jika kunci bocor?",
+    "answer": "Jika kunci bocor, pihak lain dapat membaca pesan yang seharusnya aman."
+  }
+]

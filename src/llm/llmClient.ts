@@ -30,6 +30,6 @@ function createProvider(): LLMProvider {
  * Generate a response from the configured LLM provider.
  * Provider is determined by the LLM_PROVIDER environment variable (set via config).
  */
-export async function generate(messages: readonly LLMMessage[]): Promise<LLMResponse> {
-  return createProvider().generate(messages);
+export async function generate(messages: readonly LLMMessage[], signal?: AbortSignal): Promise<LLMResponse> {
+  return createProvider().generate(messages, signal);
 }

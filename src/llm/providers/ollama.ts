@@ -28,11 +28,12 @@ export class OllamaProvider implements LLMProvider {
     this.model = process.env['OLLAMA_MODEL'] ?? DEFAULT_MODEL;
   }
 
-  async generate(messages: readonly LLMMessage[]): Promise<LLMResponse> {
+  async generate(messages: readonly LLMMessage[], signal?: AbortSignal): Promise<LLMResponse> {
     const response = await fetch(`${this.baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: this.model, messages, stream: false }),
+      ...(signal !== undefined ? { signal } : {}),
     });
 
     if (!response.ok) {

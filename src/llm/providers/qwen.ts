@@ -30,7 +30,7 @@ export class QwenProvider implements LLMProvider {
     );
   }
 
-  async generate(messages: readonly LLMMessage[]): Promise<LLMResponse> {
-    return this.inner.generate(messages);
+  async generate(messages: readonly LLMMessage[], signal?: AbortSignal): Promise<LLMResponse> {
+    return this.inner.generate(messages, signal);
   }
 }

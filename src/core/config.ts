@@ -18,8 +18,8 @@ const ServerConfigSchema = z.object({
 });
 
 export const LightClawConfigSchema = z.object({
-  llm: LLMConfigSchema,
-  server: ServerConfigSchema,
+  llm:      LLMConfigSchema,
+  server:   ServerConfigSchema,
   language: z.enum(['en', 'id']).default('en'),
 });
 
@@ -71,6 +71,7 @@ export function applyConfig(config: LightClawConfig): void {
     case 'openai':
       process.env['OPENAI_MODEL'] = config.llm.model;
       if (config.llm.apiKey) process.env['OPENAI_API_KEY'] = config.llm.apiKey;
+      if (config.llm.baseUrl) process.env['OPENAI_BASE_URL'] = config.llm.baseUrl;
       break;
     case 'qwen':
       process.env['QWEN_MODEL'] = config.llm.model;
